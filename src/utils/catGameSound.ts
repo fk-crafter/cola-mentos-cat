@@ -303,6 +303,102 @@ class CatSoundEngine {
       clink.stop(t + 0.06)
     }
   }
+
+  /** Claquement de porte d'entrée + double tour de clé quand le maître part */
+  playDoorShutLock() {
+    const ctx = this.ensureCtx()
+    if (!ctx) return
+    const now = ctx.currentTime
+
+    // Porte qui claque sourdement
+    const door = ctx.createOscillator()
+    const dGain = ctx.createGain()
+    door.type = 'sine'
+    door.frequency.setValueAtTime(115, now)
+    door.frequency.exponentialRampToValueAtTime(38, now + 0.16)
+    dGain.gain.setValueAtTime(0.32, now)
+    dGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18)
+    door.connect(dGain).connect(ctx.destination)
+    door.start(now)
+    door.stop(now + 0.2)
+
+    // Double clic métallique de serrure
+    ;[0.28, 0.46].forEach((offset) => {
+      const lock = ctx.createOscillator()
+      const lGain = ctx.createGain()
+      lock.type = 'triangle'
+      lock.frequency.setValueAtTime(1650, now + offset)
+      lock.frequency.exponentialRampToValueAtTime(920, now + offset + 0.04)
+      lGain.gain.setValueAtTime(0.14, now + offset)
+      lGain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.045)
+      lock.connect(lGain).connect(ctx.destination)
+      lock.start(now + offset)
+      lock.stop(now + offset + 0.05)
+    })
+  }
+
+  /** Clés qui tintent + poignée qui ouvre la porte au retour du maître */
+  playDoorUnlockOpen() {
+    const ctx = this.ensureCtx()
+    if (!ctx) return
+    const now = ctx.currentTime
+
+    // Cliquetis de trousseau de clés
+    ;[0, 0.07, 0.15].forEach((off, idx) => {
+      const key = ctx.createOscillator()
+      const kGain = ctx.createGain()
+      key.type = 'sine'
+      key.frequency.setValueAtTime(2400 + idx * 380, now + off)
+      kGain.gain.setValueAtTime(0.08, now + off)
+      kGain.gain.exponentialRampToValueAtTime(0.001, now + off + 0.045)
+      key.connect(kGain).connect(ctx.destination)
+      key.start(now + off)
+      key.stop(now + off + 0.05)
+    })
+
+    // Déclic de poignée + ouverture
+    const latch = ctx.createOscillator()
+    const lGain = ctx.createGain()
+    latch.type = 'triangle'
+    latch.frequency.setValueAtTime(780, now + 0.28)
+    latch.frequency.exponentialRampToValueAtTime(320, now + 0.34)
+    lGain.gain.setValueAtTime(0.16, now + 0.28)
+    lGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35)
+    latch.connect(lGain).connect(ctx.destination)
+    latch.start(now + 0.28)
+    latch.stop(now + 0.36)
+  }
+
+  /** Sac de courses qui tombe par terre sous le choc ! */
+  playBagDrop() {
+    const ctx = this.ensureCtx()
+    if (!ctx) return
+    const now = ctx.currentTime
+
+    const thump = ctx.createOscillator()
+    const tGain = ctx.createGain()
+    thump.type = 'sine'
+    thump.frequency.setValueAtTime(145, now)
+    thump.frequency.exponentialRampToValueAtTime(44, now + 0.16)
+    tGain.gain.setValueAtTime(0.28, now)
+    tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18)
+    thump.connect(tGain).connect(ctx.destination)
+    thump.start(now)
+    thump.stop(now + 0.19)
+
+    // Froissement du sac papier kraft
+    const rustle = ctx.createBufferSource()
+    rustle.buffer = this.createNoiseBuffer(ctx, 0.18)
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.setValueAtTime(1800, now)
+    const rGain = ctx.createGain()
+    rGain.gain.setValueAtTime(0.14, now)
+    rGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17)
+    rustle.connect(bp).connect(rGain).connect(ctx.destination)
+    rustle.start(now)
+    rustle.stop(now + 0.18)
+  }
 }
 
 export const catSound = new CatSoundEngine()

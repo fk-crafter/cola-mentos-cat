@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { catSound } from '../utils/catGameSound'
 import { buildSofaCat, buildThrowerCat } from '../three/furCats'
+import { buildStoryProps } from '../three/storyScene'
 
 type GamePhase =
+  | 'story_intro'
   | 'intro'
   | 'transition_in'
   | 'aiming'
@@ -11,6 +13,8 @@ type GamePhase =
   | 'rumbling'
   | 'erupting'
   | 'finished'
+  | 'story_outro'
+  | 'game_complete'
   | 'failed'
 
 // =============================================================================
@@ -327,6 +331,7 @@ export function MentosColaCatsGame() {
   const [levelIdx, setLevelIdx] = useState(0)
   const [unlocked, setUnlocked] = useState(1)
   const [levelBanner, setLevelBanner] = useState(false)
+  const [storyBeat, setStoryBeat] = useState(0)
   const levelRef = useRef<LevelConfig>(LEVELS[0])
   const level = LEVELS[levelIdx]
 
@@ -338,6 +343,8 @@ export function MentosColaCatsGame() {
     resetSignal: false,
     startGameSignal: false,
     startPourSignal: false,
+    startStoryIntroSignal: false,
+    startStoryOutroSignal: false,
   })
 
   useEffect(() => {
@@ -347,10 +354,15 @@ export function MentosColaCatsGame() {
   useEffect(() => {
     const saved = Number(localStorage.getItem('mentos-cats-unlocked') || '1')
     if (saved > 1) setUnlocked(Math.min(LEVELS.length, saved))
+    if (!localStorage.getItem('mentos-cats-story-seen')) {
+      ctrlRef.current.startStoryIntroSignal = true
+      setStoryBeat(0)
+      setPhase('story_intro')
+    }
   }, [])
 
   useEffect(() => {
-    if (phase !== 'finished') return
+    if (phase !== 'finished' && phase !== 'story_outro' && phase !== 'game_complete') return
     setUnlocked((prev) => {
       const next = Math.min(LEVELS.length, Math.max(prev, levelIdx + 2))
       localStorage.setItem('mentos-cats-unlocked', String(next))
@@ -397,9 +409,39 @@ export function MentosColaCatsGame() {
     ctrlRef.current.resetSignal = true
   }, [])
 
+  const replayStoryIntro = useCallback(() => {
+    setStoryBeat(0)
+    ctrlRef.current.startStoryIntroSignal = true
+    setPhase('story_intro')
+  }, [])
+
+  const finishStoryIntro = useCallback(() => {
+    localStorage.setItem('mentos-cats-story-seen', '1')
+    catSound.playMeow(1.12)
+    prepareLevel(0)
+    ctrlRef.current.startGameSignal = true
+    setPhase('transition_in')
+  }, [prepareLevel])
+
+  const triggerStoryOutro = useCallback(() => {
+    setStoryBeat(0)
+    ctrlRef.current.startStoryOutroSignal = true
+    setPhase('story_outro')
+  }, [])
+
+  const skipStoryOutro = useCallback(() => {
+    setPhase('game_complete')
+  }, [])
+
+  const goToMenu = useCallback(() => {
+    ctrlRef.current.resetSignal = true
+    setPhase('intro')
+  }, [])
+
   const startFromIntro = useCallback(
     (idx?: number) => {
       if (phaseRef.current !== 'intro') return
+      localStorage.setItem('mentos-cats-story-seen', '1')
       catSound.playMeow(1.12)
       prepareLevel(idx ?? LEVELS.indexOf(levelRef.current))
       ctrlRef.current.startGameSignal = true
@@ -1111,6 +1153,22 @@ export function MentosColaCatsGame() {
       throwerTailSegments,
     } = throwerCat
 
+    // Porte d'entrée + Le Maître 3D + Sac de courses (pour l'histoire d'intro et de fin !)
+    const storyProps = buildStoryProps()
+    scene.add(storyProps.doorRoot)
+    scene.add(storyProps.ownerGroup)
+    scene.add(storyProps.groceryBagGroup)
+    const {
+      doorHinge,
+      ownerGroup,
+      ownerHeadPivot,
+      ownerLeftArm,
+      ownerRightArm,
+      ownerEyes,
+      ownerShockMouth,
+      groceryBagGroup,
+    } = storyProps
+
     // Contre-jour chaud qui fait briller le duvet des chats (rim light)
     const rimLight = new THREE.DirectionalLight(0xffd9b0, 1.6)
     rimLight.position.set(0.8, 3.2, -6)
@@ -1392,6 +1450,8 @@ export function MentosColaCatsGame() {
     let hopTimer = 1.5
     let hopX = HOLE_X
     let mouthOpenSmooth = 1
+    let storyCueFlags = 0
+    let lastStoryBeat = -1
 
     const computeBallisticVelocity = (
       start: THREE.Vector3,
@@ -1587,8 +1647,70 @@ export function MentosColaCatsGame() {
         throwerCatGroup.rotation.set(0, 0, 0)
         bottleGroup.position.copy(BOTTLE_COUNTER_POS)
         bottleGroup.rotation.set(0, 0, 0)
+        bottleGroup.visible = true
         colaLiquidInside.scale.y = 1
         sofaCheeks.forEach((c) => c.scale.setScalar(1))
+
+        doorHinge.rotation.y = 0
+        ownerGroup.visible = false
+        groceryBagGroup.visible = false
+      }
+
+      if (ctrlRef.current.startStoryIntroSignal) {
+        ctrlRef.current.startStoryIntroSignal = false
+        phaseTimer = 0
+        storyCueFlags = 0
+        lastStoryBeat = -1
+        intactCeilingPatch.visible = true
+        intactRoofPatch.visible = true
+        brokenRimGroup.visible = false
+        geyserGroup.visible = false
+        pourStreamMesh.visible = false
+        bottleGroup.visible = true
+        bottleGroup.position.copy(BOTTLE_COUNTER_POS)
+        bottleGroup.rotation.set(0, 0, 0)
+        sofaCat.group.position.set(HOLE_X, 0.57, SOFA_Z + 0.02)
+        // Au début de l'intro, le chaton noir est sagement au sol avant de sauter sur le buffet !
+        throwerCatGroup.position.set(-0.32, 0, 0.85)
+        throwerCatGroup.rotation.set(0, -1.2, 0)
+        camera.position.set(1.35, 1.48, 0.95)
+      }
+
+      if (ctrlRef.current.startStoryOutroSignal) {
+        ctrlRef.current.startStoryOutroSignal = false
+        phaseTimer = 0
+        storyCueFlags = 0
+        lastStoryBeat = -1
+        // S'assure que le salon a bien le toit explosé et des flaques de Coca partout !
+        intactCeilingPatch.visible = false
+        intactRoofPatch.visible = false
+        brokenRimGroup.visible = true
+        geyserGroup.visible = false
+        pourStreamMesh.visible = false
+        if (puddles.length < 14) {
+          for (let k = 0; k < 22; k++) {
+            spawnPuddle(
+              (Math.random() - 0.5) * 2.6,
+              k % 3 === 0 ? 0.58 : 0.018,
+              SOFA_Z + (Math.random() - 0.3) * 1.9,
+              k % 2 === 0,
+            )
+          }
+        }
+        sofaCat.group.position.set(HOLE_X + 0.16, 0.57, SOFA_Z + 0.02)
+        // Le chaton noir est assis innocemment juste à côté de son complice sur le canapé !
+        throwerCatGroup.position.set(HOLE_X - 0.36, 0.58, SOFA_Z + 0.08)
+        throwerCatGroup.rotation.set(0, Math.PI, 0)
+        upperSpinePivot.rotation.set(0.35, 0, 0)
+        throwerHeadPivot.rotation.set(0, 0, 0)
+        doorHinge.rotation.y = 0
+        ownerGroup.visible = true
+        ownerGroup.position.set(4.52, 0, -0.35)
+        ownerGroup.rotation.set(0, -Math.PI / 2, 0)
+        ownerShockMouth.visible = false
+        ownerEyes.forEach((e) => e.scale.setScalar(1))
+        groceryBagGroup.visible = true
+        camera.position.set(1.25, 1.48, 1.15)
       }
 
       if (ctrlRef.current.startGameSignal) {
@@ -1607,7 +1729,12 @@ export function MentosColaCatsGame() {
       const lv = levelRef.current
       let catTargetX = HOLE_X
       let mouthTarget = 1
-      if (phaseRef.current === 'aiming') {
+      if (phaseRef.current === 'story_intro') {
+        mouthTarget = phaseTimer < 7.4 ? 0.06 : 1
+      } else if (phaseRef.current === 'story_outro' || phaseRef.current === 'game_complete') {
+        mouthTarget = 0.05
+        catTargetX = HOLE_X + 0.16
+      } else if (phaseRef.current === 'aiming') {
         catMotionT += dt
         if (lv.motion === 'sway') {
           catTargetX = HOLE_X + Math.sin(catMotionT * lv.speed) * lv.amp
@@ -1694,7 +1821,195 @@ export function MentosColaCatsGame() {
       // =======================================================================
       const activePhase = phaseRef.current
 
-      if (activePhase === 'intro') {
+      if (activePhase === 'story_intro') {
+        phaseTimer += dt
+        const beat = phaseTimer < 3.8 ? 0 : phaseTimer < 7.5 ? 1 : 2
+        if (beat !== lastStoryBeat) {
+          lastStoryBeat = beat
+          setStoryBeat(beat)
+        }
+
+        if (beat === 0) {
+          // Scène 1 : Le maître salue les chats à la porte puis sort et ferme à clé !
+          ownerGroup.visible = true
+          groceryBagGroup.visible = false
+          ownerShockMouth.visible = false
+          const walkOut = Math.min(1, Math.max(0, (phaseTimer - 1.3) / 1.4))
+          ownerGroup.position.set(3.85 + walkOut * 0.78, 0, -0.35)
+          ownerGroup.rotation.set(0, -Math.PI / 2, 0)
+          ownerHeadPivot.rotation.set(0.08, Math.sin(phaseTimer * 2.5) * 0.15, 0)
+          // Salut de la main droite
+          ownerRightArm.rotation.set(0, 0, 2.35 + Math.sin(phaseTimer * 10) * 0.25)
+          ownerLeftArm.rotation.set(0.2, 0, -0.15)
+
+          if (phaseTimer < 2.35) {
+            doorHinge.rotation.y = -1.15
+          } else {
+            doorHinge.rotation.y = THREE.MathUtils.lerp(doorHinge.rotation.y, 0, Math.min(1, dt * 14))
+            if ((storyCueFlags & 1) === 0 && doorHinge.rotation.y > -0.15) {
+              storyCueFlags |= 1
+              catSound.playDoorShutLock()
+            }
+          }
+
+          desiredCamPos.set(1.35, 1.48, 0.95)
+          desiredCamLook.set(4.1, 1.25, -0.35)
+          heldMentos.visible = false
+        } else if (beat === 1) {
+          // Scène 2 : Le chaton noir bondit sur le buffet à côté du Coca 1.5L et des Mentos !
+          ownerGroup.visible = false
+          doorHinge.rotation.y = 0
+          const bt = phaseTimer - 3.8
+          if ((storyCueFlags & 2) === 0 && bt > 0.25) {
+            storyCueFlags |= 2
+            catSound.playMeow(1.22)
+          }
+          const jumpT = Math.min(1, bt / 0.75)
+          const jumpArc = Math.sin(jumpT * Math.PI) * 0.48
+          throwerCatGroup.position.set(
+            -0.32,
+            THREE.MathUtils.lerp(0, SIDEBOARD_TOP_Y, jumpT) + jumpArc,
+            THREE.MathUtils.lerp(0.85, 1.62, jumpT),
+          )
+          throwerCatGroup.rotation.y = THREE.MathUtils.lerp(-1.2, 0, jumpT)
+          upperSpinePivot.rotation.y = Math.sin(bt * 2.6) * 0.28
+          throwerHeadPivot.rotation.y = Math.sin(bt * 3.2) * 0.35
+          heldMentos.visible = bt > 1.1
+
+          desiredCamPos.set(-1.05 + bt * 0.12, 1.52, 2.55)
+          desiredCamLook.set(0.05, 1.36, 1.6)
+        } else {
+          // Scène 3 : Le gros chat roux sur le canapé ouvre grand la bouche vers le plafond !
+          const bt = phaseTimer - 7.5
+          if ((storyCueFlags & 4) === 0 && bt > 0.3) {
+            storyCueFlags |= 4
+            catSound.playMeow(0.92)
+          }
+          throwerCatGroup.position.copy(THROWER_HOME_POS)
+          throwerCatGroup.rotation.set(0, 0, 0)
+          heldMentos.visible = true
+
+          desiredCamPos.set(0.72 - bt * 0.12, 1.24 + bt * 0.06, -0.18 + bt * 0.15)
+          desiredCamLook.set(HOLE_X, 0.96, SOFA_Z + 0.02)
+        }
+
+        if (phaseTimer >= 11.2) {
+          localStorage.setItem('mentos-cats-story-seen', '1')
+          levelRef.current = LEVELS[0]
+          setLevelIdx(0)
+          mentosInMouthRef.current = 0
+          mentosLeftRef.current = LEVELS[0].mentos
+          setMentosInMouth(0)
+          setMentosLeft(LEVELS[0].mentos)
+          setLevelBanner(true)
+          ctrlRef.current.resetSignal = true
+          phaseTimer = 0
+          setPhase('transition_in')
+        }
+      } else if (activePhase === 'story_outro') {
+        phaseTimer += dt
+        const beat = phaseTimer < 4.0 ? 0 : phaseTimer < 8.2 ? 1 : 2
+        if (beat !== lastStoryBeat) {
+          lastStoryBeat = beat
+          setStoryBeat(beat)
+        }
+
+        if (beat === 0) {
+          // Scène finale 1 : La porte s'ouvre, le maître entre avec sa baguette… et lâche son sac !
+          if ((storyCueFlags & 1) === 0 && phaseTimer > 0.15) {
+            storyCueFlags |= 1
+            catSound.playDoorUnlockOpen()
+          }
+          if (phaseTimer > 0.55) {
+            doorHinge.rotation.y = THREE.MathUtils.lerp(
+              doorHinge.rotation.y,
+              -1.22,
+              Math.min(1, dt * 6),
+            )
+          }
+          const enterT = Math.min(1, Math.max(0, (phaseTimer - 0.7) / 1.1))
+          ownerGroup.visible = true
+          ownerGroup.position.set(4.52 - enterT * 0.92, 0, -0.35)
+          ownerGroup.rotation.set(0, -Math.PI / 2, 0)
+
+          if (phaseTimer < 2.15) {
+            ownerRightArm.rotation.set(-0.35, 0, 0.12)
+            ownerLeftArm.rotation.set(0.15, 0, -0.1)
+            groceryBagGroup.position.set(ownerGroup.position.x - 0.1, 0.72, -0.12)
+            groceryBagGroup.rotation.set(0, 0, 0)
+          } else {
+            // CHOC ! Les yeux s'écarquillent et le sac de courses tombe par terre !
+            if ((storyCueFlags & 2) === 0) {
+              storyCueFlags |= 2
+              catSound.playBagDrop()
+            }
+            ownerShockMouth.visible = true
+            ownerEyes.forEach((e) => e.scale.setScalar(1.4))
+            const dropT = Math.min(1, (phaseTimer - 2.15) / 0.35)
+            groceryBagGroup.position.set(
+              3.5,
+              THREE.MathUtils.lerp(0.72, 0.08, dropT * dropT),
+              -0.12,
+            )
+            groceryBagGroup.rotation.z = dropT * 1.18
+            ownerRightArm.rotation.set(-0.2, 0, 0.45)
+            ownerLeftArm.rotation.set(-0.2, 0, -0.45)
+          }
+
+          desiredCamPos.set(1.25, 1.46, 1.15)
+          desiredCamLook.set(3.85, 1.24, -0.35)
+        } else if (beat === 1) {
+          // Scène finale 2 : Mains sur la tête devant le salon trempé et le toit explosé !
+          const bt = phaseTimer - 4.0
+          ownerGroup.position.set(3.55, 0, -0.35)
+          ownerShockMouth.visible = true
+          // Les deux mains sur la tête !
+          ownerLeftArm.rotation.set(-0.35, 0, -2.55)
+          ownerRightArm.rotation.set(-0.35, 0, 2.55)
+          ownerHeadPivot.rotation.set(
+            -0.28,
+            Math.sin(bt * 7.5) * 0.28,
+            0,
+          )
+
+          const panUp = Math.min(1, bt / 2.8)
+          desiredCamPos.set(2.95, 1.62, 1.48)
+          desiredCamLook.set(
+            HOLE_X + 0.3 * (1 - panUp),
+            THREE.MathUtils.lerp(1.05, CEILING_Y + 0.45, panUp),
+            SOFA_Z,
+          )
+        } else {
+          // Scène finale 3 : Gros plan sur les 2 chats assis côte à côte l'air 100% innocent !
+          const bt = phaseTimer - 8.2
+          if ((storyCueFlags & 4) === 0 && bt > 0.45) {
+            storyCueFlags |= 4
+            catSound.playMeow(1.28)
+          }
+          // Goutte de Coca qui goutte encore du plafond cassé !
+          if (Math.random() < 0.16) {
+            spawnLiquid(
+              new THREE.Vector3(HOLE_X - 0.1, CEILING_Y, SOFA_Z + 0.1),
+              new THREE.Vector3(0, -0.4, 0),
+              false,
+              0.75,
+              1.4,
+            )
+          }
+          sofaHeadGroup.rotation.z = Math.sin(bt * 2.8) * 0.16
+          throwerHeadPivot.rotation.z = -Math.sin(bt * 2.8) * 0.18
+
+          desiredCamPos.set(-0.08, 1.16, -0.15)
+          desiredCamLook.set(-0.1, 0.92, SOFA_Z + 0.04)
+        }
+
+        if (phaseTimer >= 12.2) {
+          setPhase('game_complete')
+        }
+      } else if (activePhase === 'game_complete') {
+        desiredCamPos.set(1.45, 2.25, 2.35)
+        desiredCamLook.set(0.35, 1.35, SOFA_Z)
+      } else if (activePhase === 'intro') {
         // Travelling cinématique doux dans le salon montrant clairement le chat roux
         // assis/affalé sur le canapé ET le chat noir posté près du Coca sur le buffet !
         const orbit = Math.sin(elapsed * 0.45)
@@ -2198,7 +2513,14 @@ export function MentosColaCatsGame() {
 
         if (phaseTimer >= duration) {
           geyserGroup.visible = false
-          setPhase('finished')
+          const isFinalLevel = LEVELS.indexOf(levelRef.current) === LEVELS.length - 1
+          if (isFinalLevel) {
+            ctrlRef.current.startStoryOutroSignal = true
+            setStoryBeat(0)
+            setPhase('story_outro')
+          } else {
+            setPhase('finished')
+          }
         }
       }
 
@@ -2319,6 +2641,138 @@ export function MentosColaCatsGame() {
         className={`h-full w-full ${phase === 'aiming' ? 'cursor-crosshair' : 'cursor-default'}`}
       />
 
+      {/* CINÉMATIQUE D'HISTOIRE D'OUVERTURE & DE FIN (BANDES CINÉMA + SOUS-TITRES) */}
+      {(phase === 'story_intro' || phase === 'story_outro') && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
+          <div className="flex items-center justify-between bg-gradient-to-b from-black/85 via-black/45 to-transparent px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-8 sm:px-10">
+            <span className="rounded-full border border-amber-300/25 bg-neutral-950/70 px-3.5 py-1 text-[11px] font-semibold tracking-widest text-amber-300 uppercase backdrop-blur-md">
+              {phase === 'story_intro' ? 'Prologue • Le départ du maître' : 'Épilogue • Le retour du maître'}
+            </span>
+            <div className="pointer-events-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleMute}
+                className="rounded-xl border border-white/15 bg-neutral-950/65 px-3 py-1.5 text-xs font-medium text-neutral-200 backdrop-blur-md transition hover:bg-neutral-900 cursor-pointer"
+              >
+                {muted ? 'Son coupé' : 'Audio actif'}
+              </button>
+              <button
+                type="button"
+                onClick={phase === 'story_intro' ? finishStoryIntro : skipStoryOutro}
+                className="rounded-xl border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-white/20 cursor-pointer"
+              >
+                Passer →
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-gradient-to-t from-black/90 via-black/60 to-transparent px-5 pt-10 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-10 sm:pb-8">
+            <div className="mx-auto max-w-2xl rounded-2xl border border-white/15 bg-neutral-950/80 px-5 py-4 text-center backdrop-blur-md shadow-2xl">
+              {phase === 'story_intro' && storyBeat === 0 && (
+                <>
+                  <span className="block text-[11px] font-semibold tracking-widest text-emerald-300 uppercase">
+                    Le Maître
+                  </span>
+                  <p className="mt-1 text-sm sm:text-base font-medium text-white">
+                    « Soyez sages les chats, je pars chercher une baguette… pas de bêtises pendant mon absence ! »
+                  </p>
+                </>
+              )}
+              {phase === 'story_intro' && storyBeat === 1 && (
+                <>
+                  <span className="block text-[11px] font-semibold tracking-widest text-amber-300 uppercase">
+                    3 secondes plus tard…
+                  </span>
+                  <p className="mt-1 text-sm sm:text-base font-medium text-white">
+                    La porte est à peine fermée à clé : un rouleau de Mentos et une bouteille de 1,5L de Coca oubliés sur le buffet…
+                  </p>
+                </>
+              )}
+              {phase === 'story_intro' && storyBeat === 2 && (
+                <>
+                  <span className="block text-[11px] font-semibold tracking-widest text-amber-300 uppercase">
+                    Le plan parfait
+                  </span>
+                  <p className="mt-1 text-sm sm:text-base font-medium text-white">
+                    Son complice s&apos;affale sur le canapé, bouche grande ouverte. Vise juste avant le retour du maître !
+                  </p>
+                </>
+              )}
+
+              {phase === 'story_outro' && storyBeat === 0 && (
+                <>
+                  <span className="block text-[11px] font-semibold tracking-widest text-emerald-300 uppercase">
+                    Le Maître rentre…
+                  </span>
+                  <p className="mt-1 text-sm sm:text-base font-medium text-white">
+                    « Coucou mes petits chats, j&apos;ai pris une baguette toute chau— … »
+                  </p>
+                </>
+              )}
+              {phase === 'story_outro' && storyBeat === 1 && (
+                <>
+                  <span className="block text-[11px] font-semibold tracking-widest text-red-400 uppercase">
+                    Panique totale
+                  </span>
+                  <p className="mt-1 text-sm sm:text-base font-semibold text-white">
+                    « MAIS QU&apos;EST-CE QUE VOUS AVEZ FAIT ?! Y&apos;A DU COCA PARTOUT ET Y&apos;A PLUS DE TOIT !! »
+                  </p>
+                </>
+              )}
+              {phase === 'story_outro' && storyBeat === 2 && (
+                <>
+                  <span className="block text-[11px] font-semibold tracking-widest text-amber-300 uppercase">
+                    Les deux coupables
+                  </span>
+                  <p className="mt-1 text-sm sm:text-base font-medium text-white">
+                    « Miaou ? » (Promis juré, le plafond a explosé tout seul…)
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ÉCRAN DE FIN DU JEU APRÈS LE RETOUR DU MAÎTRE */}
+      {phase === 'game_complete' && (
+        <div className="pointer-events-none absolute inset-0 flex items-end sm:items-center justify-center bg-gradient-to-t from-black/85 via-black/40 to-black/30 p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <div className="pointer-events-auto w-full max-w-md rounded-3xl border border-white/15 bg-neutral-950/90 p-6 text-center backdrop-blur-xl shadow-2xl space-y-4">
+            <span className="inline-block rounded-full border border-amber-400/30 bg-amber-500/15 px-3.5 py-1 text-[11px] font-semibold tracking-widest text-amber-300 uppercase">
+              Histoire terminée • 6/6 Niveaux
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-bold text-white">
+              Le maître a tout découvert !
+            </h2>
+            <p className="text-xs sm:text-sm leading-relaxed text-neutral-300">
+              Bilan des bêtises : un salon repeint au Coca, une baguette par terre, zéro toit au-dessus du canapé… et deux chatons qui font les yeux doux.
+            </p>
+            <div className="rounded-2xl border border-white/10 bg-white/5 py-2.5 px-4 text-xs text-neutral-300">
+              Record d&apos;altitude du jet :{' '}
+              <strong className="text-amber-300 font-semibold">
+                {bestAltitudeM.toFixed(1)} m
+              </strong>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={triggerStoryOutro}
+                className="rounded-xl border border-white/20 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/10 cursor-pointer"
+              >
+                Revoir la fin
+              </button>
+              <button
+                type="button"
+                onClick={goToMenu}
+                className="rounded-xl bg-white px-5 py-2.5 text-xs font-semibold text-neutral-950 transition hover:bg-neutral-200 cursor-pointer"
+              >
+                Menu des niveaux
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ÉCRAN D'INTRO CINÉMATIQUE EN DIRECT SUR LA SCÈNE 3D */}
       {phase === 'intro' && (
         <div className="pointer-events-none absolute inset-0 flex flex-col justify-between overflow-y-auto bg-gradient-to-t from-black/75 via-black/20 to-black/35 p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-10">
@@ -2367,7 +2821,7 @@ export function MentosColaCatsGame() {
                 )
               })}
             </div>
-            <div className="pt-1">
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => startFromIntro(unlocked - 1)}
@@ -2378,13 +2832,32 @@ export function MentosColaCatsGame() {
                   (Entrée)
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={replayStoryIntro}
+                className="pointer-events-auto rounded-2xl border border-white/20 bg-neutral-950/60 px-4 py-3 text-xs font-semibold text-neutral-200 backdrop-blur-md transition hover:bg-neutral-800 cursor-pointer"
+              >
+                Revoir l&apos;intro
+              </button>
+              {unlocked >= LEVELS.length && (
+                <button
+                  type="button"
+                  onClick={triggerStoryOutro}
+                  className="pointer-events-auto rounded-2xl border border-amber-400/30 bg-amber-950/60 px-4 py-3 text-xs font-semibold text-amber-200 backdrop-blur-md transition hover:bg-amber-900/70 cursor-pointer"
+                >
+                  Revoir la fin
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* HUD EN JEU (masqué pendant l'intro) */}
-      {phase !== 'intro' && (
+      {/* HUD EN JEU (masqué pendant l'intro et les cinématiques d'histoire) */}
+      {phase !== 'intro' &&
+        phase !== 'story_intro' &&
+        phase !== 'story_outro' &&
+        phase !== 'game_complete' && (
         <>
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col-reverse items-start gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:flex-row sm:justify-between sm:p-7">
             <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border border-white/10 bg-neutral-950/60 px-3 py-2 sm:gap-4 sm:px-4 sm:py-2.5 backdrop-blur-md shadow-xl">
@@ -2472,6 +2945,13 @@ export function MentosColaCatsGame() {
                 className="rounded-xl border border-white/10 bg-neutral-950/60 px-3.5 py-2 text-xs font-medium text-neutral-300 backdrop-blur-md transition hover:bg-neutral-900 hover:text-white cursor-pointer"
               >
                 {muted ? 'Son coupé' : 'Audio actif'}
+              </button>
+              <button
+                type="button"
+                onClick={goToMenu}
+                className="rounded-xl border border-white/10 bg-neutral-950/60 px-3 py-2 text-xs font-medium text-neutral-300 backdrop-blur-md transition hover:bg-neutral-900 hover:text-white cursor-pointer"
+              >
+                Niveaux
               </button>
               <button
                 type="button"
