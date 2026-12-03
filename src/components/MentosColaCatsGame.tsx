@@ -354,11 +354,6 @@ export function MentosColaCatsGame() {
   useEffect(() => {
     const saved = Number(localStorage.getItem('mentos-cats-unlocked') || '1')
     if (saved > 1) setUnlocked(Math.min(LEVELS.length, saved))
-    if (!localStorage.getItem('mentos-cats-story-seen')) {
-      ctrlRef.current.startStoryIntroSignal = true
-      setStoryBeat(0)
-      setPhase('story_intro')
-    }
   }, [])
 
   useEffect(() => {
@@ -441,9 +436,18 @@ export function MentosColaCatsGame() {
   const startFromIntro = useCallback(
     (idx?: number) => {
       if (phaseRef.current !== 'intro') return
+      const targetIdx = idx ?? LEVELS.indexOf(levelRef.current)
+      // La toute première fois qu'on clique sur "Commencer", on joue d'abord l'histoire d'intro !
+      if (!localStorage.getItem('mentos-cats-story-seen') && targetIdx === 0) {
+        localStorage.setItem('mentos-cats-story-seen', '1')
+        setStoryBeat(0)
+        ctrlRef.current.startStoryIntroSignal = true
+        setPhase('story_intro')
+        return
+      }
       localStorage.setItem('mentos-cats-story-seen', '1')
       catSound.playMeow(1.12)
-      prepareLevel(idx ?? LEVELS.indexOf(levelRef.current))
+      prepareLevel(targetIdx)
       ctrlRef.current.startGameSignal = true
       setPhase('transition_in')
     },
