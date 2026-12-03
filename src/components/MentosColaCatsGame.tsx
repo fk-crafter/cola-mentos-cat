@@ -638,13 +638,30 @@ export function MentosColaCatsGame() {
     leftWall.receiveShadow = true
     scene.add(leftWall)
 
-    const rightWall = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, CEILING_Y, 10.5),
+    // Mur de droite découpé autour de la vraie porte d'entrée (z ∈ [-0.88, +0.18], h = 2.38m)
+    const rightWallBack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, CEILING_Y, 4.37),
       wallMat,
     )
-    rightWall.position.set(4.45, CEILING_Y / 2, 0)
-    rightWall.receiveShadow = true
-    scene.add(rightWall)
+    rightWallBack.position.set(4.45, CEILING_Y / 2, -3.065)
+    rightWallBack.receiveShadow = true
+    scene.add(rightWallBack)
+
+    const rightWallFront = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, CEILING_Y, 5.07),
+      wallMat,
+    )
+    rightWallFront.position.set(4.45, CEILING_Y / 2, 2.715)
+    rightWallFront.receiveShadow = true
+    scene.add(rightWallFront)
+
+    const rightWallTop = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, CEILING_Y - 2.38, 1.06),
+      wallMat,
+    )
+    rightWallTop.position.set(4.45, 2.38 + (CEILING_Y - 2.38) / 2, -0.35)
+    rightWallTop.receiveShadow = true
+    scene.add(rightWallTop)
 
     // Plinthe mur du fond
     const baseboard = new THREE.Mesh(
@@ -1830,20 +1847,20 @@ export function MentosColaCatsGame() {
         }
 
         if (beat === 0) {
-          // Scène 1 : Le maître salue les chats à la porte puis sort et ferme à clé !
+          // Scène 1 : Le maître salue les chats sur le pas de la porte ouverte sur le jardin/rue, puis sort !
           ownerGroup.visible = true
           groceryBagGroup.visible = false
           ownerShockMouth.visible = false
-          const walkOut = Math.min(1, Math.max(0, (phaseTimer - 1.3) / 1.4))
-          ownerGroup.position.set(3.85 + walkOut * 0.78, 0, -0.35)
+          const walkOut = Math.min(1, Math.max(0, (phaseTimer - 1.35) / 1.35))
+          ownerGroup.position.set(3.95 + walkOut * 1.45, 0.03, -0.35)
           ownerGroup.rotation.set(0, -Math.PI / 2, 0)
           ownerHeadPivot.rotation.set(0.08, Math.sin(phaseTimer * 2.5) * 0.15, 0)
           // Salut de la main droite
           ownerRightArm.rotation.set(0, 0, 2.35 + Math.sin(phaseTimer * 10) * 0.25)
           ownerLeftArm.rotation.set(0.2, 0, -0.15)
 
-          if (phaseTimer < 2.35) {
-            doorHinge.rotation.y = -1.15
+          if (phaseTimer < 2.55) {
+            doorHinge.rotation.y = -1.18
           } else {
             doorHinge.rotation.y = THREE.MathUtils.lerp(doorHinge.rotation.y, 0, Math.min(1, dt * 14))
             if ((storyCueFlags & 1) === 0 && doorHinge.rotation.y > -0.15) {
@@ -1853,7 +1870,7 @@ export function MentosColaCatsGame() {
           }
 
           desiredCamPos.set(1.35, 1.48, 0.95)
-          desiredCamLook.set(4.1, 1.25, -0.35)
+          desiredCamLook.set(4.45, 1.25, -0.35)
           heldMentos.visible = false
         } else if (beat === 1) {
           // Scène 2 : Le chaton noir bondit sur le buffet à côté du Coca 1.5L et des Mentos !
@@ -1927,9 +1944,9 @@ export function MentosColaCatsGame() {
               Math.min(1, dt * 6),
             )
           }
-          const enterT = Math.min(1, Math.max(0, (phaseTimer - 0.7) / 1.1))
+          const enterT = Math.min(1, Math.max(0, (phaseTimer - 0.65) / 1.15))
           ownerGroup.visible = true
-          ownerGroup.position.set(4.52 - enterT * 0.92, 0, -0.35)
+          ownerGroup.position.set(5.15 - enterT * 1.57, 0.02, -0.35)
           ownerGroup.rotation.set(0, -Math.PI / 2, 0)
 
           if (phaseTimer < 2.15) {
@@ -1957,7 +1974,7 @@ export function MentosColaCatsGame() {
           }
 
           desiredCamPos.set(1.25, 1.46, 1.15)
-          desiredCamLook.set(3.85, 1.24, -0.35)
+          desiredCamLook.set(4.25, 1.24, -0.35)
         } else if (beat === 1) {
           // Scène finale 2 : Mains sur la tête devant le salon trempé et le toit explosé !
           const bt = phaseTimer - 4.0

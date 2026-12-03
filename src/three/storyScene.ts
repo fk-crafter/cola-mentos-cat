@@ -2,64 +2,336 @@ import * as THREE from 'three'
 
 /**
  * Décor narratif 3D pour l'histoire d'intro et de fin :
- * - Porte d'entrée de l'appartement (avec couloir lumineux derrière, poignée laiton et charnière animée)
- * - Le Maître stylisé 3D (bras articulés, yeux expressifs, tête animée)
- * - Sac de courses en papier kraft avec baguette de pain et poireau (qui tombe au sol à la fin !)
+ * - Vraie ouverture de porte donnant sur un DÉCOR EXTÉRIEUR 3D (perron, jardin, arbres, rue, lampadaire et maisons d'en face)
+ * - Zéro plan blanc / zéro z-fighting !
+ * - Le Maître stylisé 3D + sac de courses en papier kraft avec baguette
  */
 export function buildStoryProps() {
+  // Groupe centré sur l'encadrement de la porte (x = 4.45, z = -0.35), tourné vers l'intérieur (-X)
+  // Repère local de `root` :
+  //   local +X = world +Z (vers l'avant du salon)
+  //   local +Y = world +Y (haut)
+  //   local +Z = world -X (vers l'intérieur du salon)
+  //   local -Z = world +X (vers DEHORS !)
   const root = new THREE.Group()
-  // Placé contre le mur de droite du salon (x = 4.34, face à -X)
-  root.position.set(4.32, 0, -0.35)
+  root.position.set(4.45, 0, -0.35)
   root.rotation.y = -Math.PI / 2
 
-  // 1. Fond de couloir chaleureux visible uniquement quand la porte d'entrée s'ouvre
-  const hallwayBack = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.14, 2.32),
-    new THREE.MeshBasicMaterial({ color: 0xf6ebd6 }),
-  )
-  hallwayBack.position.set(0, 1.16, -0.02)
-  root.add(hallwayBack)
+  // ===========================================================================
+  // 1. DÉCOR EXTÉRIEUR 3D ("DEHORS" : PERRON, JARDIN, ARBRES, RUE & MAISONS)
+  // ===========================================================================
+  const outdoorGroup = new THREE.Group()
+  root.add(outdoorGroup)
 
-  const hallwayFloor = new THREE.Mesh(
-    new THREE.BoxGeometry(1.14, 0.02, 0.5),
-    new THREE.MeshStandardMaterial({ color: 0x6b5a4c, roughness: 0.8 }),
-  )
-  hallwayFloor.position.set(0, 0.01, -0.2)
-  root.add(hallwayFloor)
+  // Pelouse verte extérieure (local z de -0.9 à -12 -> world x de 5.35 à 16.45, hors du parquet !)
+  const grassMat = new THREE.MeshStandardMaterial({
+    color: 0x5d8c49,
+    roughness: 0.92,
+  })
+  const lawn = new THREE.Mesh(new THREE.BoxGeometry(16, 0.06, 11.5), grassMat)
+  lawn.position.set(0, -0.02, -6.65)
+  lawn.receiveShadow = true
+  outdoorGroup.add(lawn)
 
-  // Encadrement de porte en bois blanc cassé
+  // Dalle du perron en pierre chaude (surélevée à y = 0.028 pour ne jamais z-fighter avec le sol)
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: 0xbcae9b,
+    roughness: 0.85,
+  })
+  const porchSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(2.5, 0.056, 1.35),
+    stoneMat,
+  )
+  porchSlab.position.set(0, 0.028, -0.68)
+  porchSlab.receiveShadow = true
+  outdoorGroup.add(porchSlab)
+
+  // Allée en dalles de pierre à travers le jardin jusqu'au trottoir
+  for (let s = 0; s < 4; s++) {
+    const stepStone = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.04, 0.44),
+      stoneMat,
+    )
+    stepStone.position.set(0, 0.025, -1.65 - s * 0.62)
+    stepStone.receiveShadow = true
+    outdoorGroup.add(stepStone)
+  }
+
+  // Petite balustrade en bois blanc sur les côtés du perron
+  const whiteWoodMat = new THREE.MeshStandardMaterial({
+    color: 0xe6dfd3,
+    roughness: 0.65,
+  })
+  ;[-1, 1].forEach((side) => {
+    const railTop = new THREE.Mesh(
+      new THREE.BoxGeometry(0.07, 0.06, 1.25),
+      whiteWoodMat,
+    )
+    railTop.position.set(side * 1.15, 0.82, -0.68)
+    railTop.castShadow = true
+    outdoorGroup.add(railTop)
+
+    for (let p = 0; p < 4; p++) {
+      const post = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.82, 0.05),
+        whiteWoodMat,
+      )
+      post.position.set(side * 1.15, 0.41, -0.18 - p * 0.34)
+      post.castShadow = true
+      outdoorGroup.add(post)
+    }
+  })
+
+  // Deux jolis pots en terre cuite avec buissons fleuris de chaque côté de la porte dehors
+  const terracottaPotMat = new THREE.MeshStandardMaterial({
+    color: 0xb86240,
+    roughness: 0.82,
+  })
+  const bushMat = new THREE.MeshStandardMaterial({
+    color: 0x3f6e36,
+    roughness: 0.78,
+  })
+  const lavenderMat = new THREE.MeshStandardMaterial({
+    color: 0x8b6bb5,
+    roughness: 0.75,
+  })
+  ;[-0.82, 0.82].forEach((px) => {
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.13, 0.32, 16),
+      terracottaPotMat,
+    )
+    pot.position.set(px, 0.21, -0.45)
+    pot.castShadow = true
+    outdoorGroup.add(pot)
+
+    const bush = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 16, 14),
+      bushMat,
+    )
+    bush.position.set(px, 0.46, -0.45)
+    bush.castShadow = true
+    outdoorGroup.add(bush)
+
+    for (let f = 0; f < 4; f++) {
+      const fl = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 8, 8),
+        lavenderMat,
+      )
+      const a = (f / 4) * Math.PI * 2 + 0.4
+      fl.position.set(
+        px + Math.cos(a) * 0.13,
+        0.62 + (f % 2) * 0.04,
+        -0.45 + Math.sin(a) * 0.13,
+      )
+      outdoorGroup.add(fl)
+    }
+  })
+
+  // Trottoir + rue résidentielle calme
+  const sidewalkMat = new THREE.MeshStandardMaterial({
+    color: 0xa69f95,
+    roughness: 0.88,
+  })
+  const sidewalk = new THREE.Mesh(
+    new THREE.BoxGeometry(16, 0.08, 1.15),
+    sidewalkMat,
+  )
+  sidewalk.position.set(0, 0.02, -4.45)
+  sidewalk.receiveShadow = true
+  outdoorGroup.add(sidewalk)
+
+  const roadMat = new THREE.MeshStandardMaterial({
+    color: 0x454952,
+    roughness: 0.86,
+  })
+  const road = new THREE.Mesh(new THREE.BoxGeometry(16, 0.05, 2.8), roadMat)
+  road.position.set(0, -0.01, -6.4)
+  road.receiveShadow = true
+  outdoorGroup.add(road)
+
+  // Marquage routier pointillé doux (pas blanc aveuglant)
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: 0xd6d2c8,
+    roughness: 0.8,
+  })
+  for (let d = -3; d <= 3; d++) {
+    const dash = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.055, 0.1),
+      stripeMat,
+    )
+    dash.position.set(d * 2.1, -0.005, -6.4)
+    outdoorGroup.add(dash)
+  }
+
+  // Trottoir d'en face
+  const farSidewalk = sidewalk.clone()
+  farSidewalk.position.set(0, 0.02, -8.35)
+  outdoorGroup.add(farSidewalk)
+
+  // Arbres feuillus dans le jardin et la rue
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: 0x5c3e28,
+    roughness: 0.9,
+  })
+  const foliageMat1 = new THREE.MeshStandardMaterial({
+    color: 0x47783c,
+    roughness: 0.82,
+  })
+  const foliageMat2 = new THREE.MeshStandardMaterial({
+    color: 0x5a8f49,
+    roughness: 0.8,
+  })
+  ;[
+    [-1.85, -2.85, 1.05],
+    [1.95, -3.35, 0.92],
+    [-0.95, -8.1, 1.15],
+  ].forEach(([tx, tz, sc], idx) => {
+    const tree = new THREE.Group()
+    tree.position.set(tx, 0, tz)
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11 * sc, 0.16 * sc, 1.65 * sc, 12),
+      trunkMat,
+    )
+    trunk.position.y = 0.82 * sc
+    trunk.castShadow = true
+    tree.add(trunk)
+
+    const crownMain = new THREE.Mesh(
+      new THREE.SphereGeometry(0.82 * sc, 18, 14),
+      idx % 2 === 0 ? foliageMat1 : foliageMat2,
+    )
+    crownMain.position.y = 2.05 * sc
+    crownMain.castShadow = true
+    tree.add(crownMain)
+
+    const crownSide = new THREE.Mesh(
+      new THREE.SphereGeometry(0.58 * sc, 16, 12),
+      foliageMat2,
+    )
+    crownSide.position.set(0.42 * sc, 1.82 * sc, 0.22 * sc)
+    crownSide.castShadow = true
+    tree.add(crownSide)
+
+    outdoorGroup.add(tree)
+  })
+
+  // Lampadaire de quartier au bord du trottoir
+  const lampPostMat = new THREE.MeshStandardMaterial({
+    color: 0x262a30,
+    roughness: 0.45,
+    metalness: 0.5,
+  })
+  const streetLamp = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.04, 0.06, 3.1, 10),
+    lampPostMat,
+  )
+  streetLamp.position.set(1.15, 1.55, -4.15)
+  streetLamp.castShadow = true
+  outdoorGroup.add(streetLamp)
+
+  const streetGlobe = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 14, 12),
+    new THREE.MeshStandardMaterial({
+      color: 0xf5e6c8,
+      emissive: 0xd9a85b,
+      emissiveIntensity: 0.35,
+      roughness: 0.4,
+    }),
+  )
+  streetGlobe.position.set(1.15, 3.16, -4.15)
+  outdoorGroup.add(streetGlobe)
+
+  // Maisons chaleureuses de l'autre côté de la rue (ferment joliment l'horizon !)
+  const houseConfigs = [
+    { x: -3.1, w: 2.9, h: 4.2, color: 0xd4b28c, roof: 0x8f432b },
+    { x: 0.0, w: 3.2, h: 4.6, color: 0xc98a70, roof: 0x454c56 },
+    { x: 3.2, w: 2.9, h: 4.0, color: 0xc8cfc0, roof: 0x8f432b },
+  ]
+  const winGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x4c667d,
+    roughness: 0.25,
+    metalness: 0.2,
+  })
+  houseConfigs.forEach((hc) => {
+    const facade = new THREE.Mesh(
+      new THREE.BoxGeometry(hc.w, hc.h, 2.2),
+      new THREE.MeshStandardMaterial({ color: hc.color, roughness: 0.88 }),
+    )
+    facade.position.set(hc.x, hc.h / 2, -10.1)
+    facade.receiveShadow = true
+    outdoorGroup.add(facade)
+
+    const hRoof = new THREE.Mesh(
+      new THREE.ConeGeometry(hc.w * 0.78, 1.35, 4),
+      new THREE.MeshStandardMaterial({ color: hc.roof, roughness: 0.8 }),
+    )
+    hRoof.rotation.y = Math.PI / 4
+    hRoof.position.set(hc.x, hc.h + 0.66, -10.1)
+    outdoorGroup.add(hRoof)
+
+    // Fenêtres de façade avec encadrement crème
+    for (let row = 0; row < 2; row++) {
+      for (let col = -1; col <= 1; col += 2) {
+        const wFrame = new THREE.Mesh(
+          new THREE.BoxGeometry(0.54, 0.78, 0.06),
+          whiteWoodMat,
+        )
+        wFrame.position.set(hc.x + col * 0.68, 1.35 + row * 1.55, -8.98)
+        outdoorGroup.add(wFrame)
+
+        const wPane = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.66, 0.08),
+          winGlassMat,
+        )
+        wPane.position.set(hc.x + col * 0.68, 1.35 + row * 1.55, -8.97)
+        outdoorGroup.add(wPane)
+      }
+    }
+  })
+
+  // ===========================================================================
+  // 2. ENCADREMENT DE PORTE & BATTANT ARTICULÉ (ZÉRO SUPERPOSITION AVEC LE MUR)
+  // ===========================================================================
   const frameMat = new THREE.MeshStandardMaterial({
-    color: 0xf1ece2,
-    roughness: 0.55,
+    color: 0xeae4d8,
+    roughness: 0.6,
   })
   const leftJamb = new THREE.Mesh(
-    new THREE.BoxGeometry(0.09, 2.38, 0.12),
+    new THREE.BoxGeometry(0.09, 2.4, 0.28),
     frameMat,
   )
-  leftJamb.position.set(-0.58, 1.19, 0.02)
+  leftJamb.position.set(-0.56, 1.2, 0)
   leftJamb.castShadow = true
   const rightJamb = leftJamb.clone()
-  rightJamb.position.x = 0.58
+  rightJamb.position.x = 0.56
   const topLintel = new THREE.Mesh(
-    new THREE.BoxGeometry(1.26, 0.1, 0.13),
+    new THREE.BoxGeometry(1.22, 0.09, 0.28),
     frameMat,
   )
-  topLintel.position.set(0, 2.38, 0.02)
+  topLintel.position.set(0, 2.38, 0)
   topLintel.castShadow = true
   root.add(leftJamb, rightJamb, topLintel)
 
-  // Paillasson d'entrée
+  // Seuil en chêne sous la porte
+  const threshold = new THREE.Mesh(
+    new THREE.BoxGeometry(1.12, 0.032, 0.26),
+    new THREE.MeshStandardMaterial({ color: 0x6e4b30, roughness: 0.6 }),
+  )
+  threshold.position.set(0, 0.016, 0)
+  root.add(threshold)
+
+  // Paillasson côté intérieur du salon (local +Z)
   const doormat = new THREE.Mesh(
     new THREE.BoxGeometry(0.92, 0.018, 0.54),
     new THREE.MeshStandardMaterial({ color: 0x8a6443, roughness: 0.95 }),
   )
-  doormat.position.set(0, 0.009, 0.34)
+  doormat.position.set(0, 0.012, 0.44)
   doormat.receiveShadow = true
   root.add(doormat)
 
-  // 2. Battant de porte articulé sur charnière gauche (-0.53)
+  // Battant de porte articulé sur charnière gauche
   const doorHinge = new THREE.Group()
-  doorHinge.position.set(-0.53, 0, 0.03)
+  doorHinge.position.set(-0.52, 0, 0.04)
   root.add(doorHinge)
 
   const doorWoodMat = new THREE.MeshStandardMaterial({
@@ -77,30 +349,28 @@ export function buildStoryProps() {
   })
 
   const doorSlab = new THREE.Mesh(
-    new THREE.BoxGeometry(1.06, 2.32, 0.055),
+    new THREE.BoxGeometry(1.04, 2.32, 0.055),
     doorWoodMat,
   )
-  doorSlab.position.set(0.53, 1.16, 0)
+  doorSlab.position.set(0.52, 1.17, 0)
   doorSlab.castShadow = true
   doorSlab.receiveShadow = true
   doorHinge.add(doorSlab)
 
-  // Moulures classiques de porte parisienne
   ;[0.62, 1.62].forEach((py, idx) => {
     const panel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.76, idx === 0 ? 0.72 : 0.86, 0.07),
+      new THREE.BoxGeometry(0.74, idx === 0 ? 0.72 : 0.86, 0.072),
       doorPanelMat,
     )
-    panel.position.set(0.53, py, 0)
+    panel.position.set(0.52, py, 0)
     doorHinge.add(panel)
   })
 
-  // Poignée en laiton + serrure
   const handleBase = new THREE.Mesh(
     new THREE.BoxGeometry(0.045, 0.16, 0.08),
     brassMat,
   )
-  handleBase.position.set(0.95, 1.05, 0)
+  handleBase.position.set(0.93, 1.05, 0)
   doorHinge.add(handleBase)
 
   const handleLever = new THREE.Mesh(
@@ -108,10 +378,12 @@ export function buildStoryProps() {
     brassMat,
   )
   handleLever.rotation.z = Math.PI / 2
-  handleLever.position.set(0.9, 1.08, 0.055)
+  handleLever.position.set(0.88, 1.08, 0.055)
   doorHinge.add(handleLever)
 
-  // 3. LE MAÎTRE STYLISÉ 3D (dans le repère monde pour se déplacer facilement)
+  // ===========================================================================
+  // 3. LE MAÎTRE STYLISÉ 3D + SAC DE COURSES AVEC BAGUETTE
+  // ===========================================================================
   const ownerGroup = new THREE.Group()
   ownerGroup.visible = false
 
@@ -120,27 +392,26 @@ export function buildStoryProps() {
     roughness: 0.65,
   })
   const jacketMat = new THREE.MeshStandardMaterial({
-    color: 0x3b5949, // Veste vert sauge chic
+    color: 0x3b5949,
     roughness: 0.78,
   })
   const shirtMat = new THREE.MeshStandardMaterial({
-    color: 0xf4efe6,
-    roughness: 0.8,
+    color: 0xece6da,
+    roughness: 0.85,
   })
   const jeansMat = new THREE.MeshStandardMaterial({
     color: 0x2c3e54,
     roughness: 0.85,
   })
   const shoeMat = new THREE.MeshStandardMaterial({
-    color: 0xd9d2c5,
-    roughness: 0.7,
+    color: 0xd4cdc0,
+    roughness: 0.75,
   })
   const hairMat = new THREE.MeshStandardMaterial({
     color: 0x362316,
     roughness: 0.82,
   })
 
-  // Jambes
   ;[-1, 1].forEach((side) => {
     const leg = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.075, 0.68, 10, 16),
@@ -159,7 +430,6 @@ export function buildStoryProps() {
     ownerGroup.add(shoe)
   })
 
-  // Buste veste + t-shirt
   const torso = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.19, 0.44, 14, 22),
     jacketMat,
@@ -170,13 +440,12 @@ export function buildStoryProps() {
   ownerGroup.add(torso)
 
   const shirtFront = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.46, 0.29),
+    new THREE.BoxGeometry(0.14, 0.44, 0.3),
     shirtMat,
   )
-  shirtFront.position.set(0, 1.08, 0.015)
+  shirtFront.position.set(0, 1.08, 0.02)
   ownerGroup.add(shirtFront)
 
-  // Tête expressive du maître
   const ownerHeadPivot = new THREE.Group()
   ownerHeadPivot.position.set(0, 1.47, 0)
   ownerGroup.add(ownerHeadPivot)
@@ -197,7 +466,6 @@ export function buildStoryProps() {
   headMesh.castShadow = true
   ownerHeadPivot.add(headMesh)
 
-  // Cheveux stylisés
   const hairCap = new THREE.Mesh(
     new THREE.SphereGeometry(0.152, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.58),
     hairMat,
@@ -214,18 +482,29 @@ export function buildStoryProps() {
   hairFringe.position.set(0.01, 0.21, 0.1)
   ownerHeadPivot.add(hairFringe)
 
-  // Yeux & bouche surprise du maître
-  const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff })
-  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a })
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({
+    color: 0xfaf8f5,
+    roughness: 0.3,
+  })
+  const pupilMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1a1a,
+    roughness: 0.4,
+  })
   const ownerEyes: THREE.Group[] = []
   ;[-1, 1].forEach((side) => {
     const eg = new THREE.Group()
-    eg.position.set(side * 0.05, 0.11, 0.128)
-    const ew = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), eyeWhiteMat)
-    ew.scale.set(1, 1.15, 0.5)
+    eg.position.set(side * 0.05, 0.11, 0.132)
+    const ew = new THREE.Mesh(
+      new THREE.SphereGeometry(0.022, 12, 10),
+      eyeWhiteMat,
+    )
+    ew.scale.set(1, 1.15, 0.45)
     eg.add(ew)
-    const ep = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 10), pupilMat)
-    ep.position.z = 0.01
+    const ep = new THREE.Mesh(
+      new THREE.SphereGeometry(0.011, 10, 10),
+      pupilMat,
+    )
+    ep.position.z = 0.012
     eg.add(ep)
     ownerHeadPivot.add(eg)
     ownerEyes.push(eg)
@@ -233,14 +512,13 @@ export function buildStoryProps() {
 
   const ownerShockMouth = new THREE.Mesh(
     new THREE.SphereGeometry(0.028, 14, 12),
-    new THREE.MeshBasicMaterial({ color: 0x3b1216 }),
+    new THREE.MeshStandardMaterial({ color: 0x3b1216, roughness: 0.7 }),
   )
   ownerShockMouth.scale.set(0.85, 1.25, 0.4)
-  ownerShockMouth.position.set(0, 0.035, 0.132)
+  ownerShockMouth.position.set(0, 0.035, 0.136)
   ownerShockMouth.visible = false
   ownerHeadPivot.add(ownerShockMouth)
 
-  // Bras articulés gauche et droit (salut à l'intro, mains sur la tête à la fin !)
   const makeArm = (side: number) => {
     const pivot = new THREE.Group()
     pivot.position.set(side * 0.23, 1.28, 0)
@@ -263,7 +541,6 @@ export function buildStoryProps() {
   const ownerLeftArm = makeArm(-1)
   const ownerRightArm = makeArm(1)
 
-  // 4. SAC DE COURSES KRAFT + BAGUETTE FRANÇAISE (tenu puis lâché par terre !)
   const groceryBagGroup = new THREE.Group()
   groceryBagGroup.visible = false
 
@@ -275,7 +552,6 @@ export function buildStoryProps() {
   kraftBag.castShadow = true
   groceryBagGroup.add(kraftBag)
 
-  // Baguette dorée qui dépasse du sac !
   const baguette = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.034, 0.36, 10, 14),
     new THREE.MeshStandardMaterial({ color: 0xd99646, roughness: 0.72 }),
@@ -285,7 +561,6 @@ export function buildStoryProps() {
   baguette.castShadow = true
   groceryBagGroup.add(baguette)
 
-  // Feuilles de poireau / céleri vertes qui dépassent
   const greens = new THREE.Mesh(
     new THREE.ConeGeometry(0.065, 0.22, 10),
     new THREE.MeshStandardMaterial({ color: 0x4b7f3a, roughness: 0.7 }),
